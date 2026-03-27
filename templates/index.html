@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PLA-Based Plastic Environmental Stability Prediction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="page-shell">
+    <div class="background-grid"></div>
+    <div class="container">
+      <header class="hero-panel">
+        <div class="hero-copy">
+          <div class="eyebrow-row">
+            <span class="eyebrow">Research Web Tool</span>
+            <span class="status-pill">Academic interface</span>
+          </div>
+          <h1>PLA-Based Plastic Environmental Stability Prediction</h1>
+          <p class="subtitle">
+            An English academic-style web interface for model training, performance evaluation,
+            single-sample inference, and batch prediction based on PLA-related environmental stability data.
+          </p>
+          <div class="hero-meta">
+            <div class="hero-meta-card">
+              <span class="meta-label">Model</span>
+              <strong>Random Forest Regression</strong>
+            </div>
+            <div class="hero-meta-card">
+              <span class="meta-label">Target</span>
+              <strong>Mass Loss (%)</strong>
+            </div>
+            <div class="hero-meta-card">
+              <span class="meta-label">Workflow</span>
+              <strong>Train · Interpret · Predict</strong>
+            </div>
+          </div>
+        </div>
+        <div class="hero-aside">
+          <div class="hero-note">
+            <div class="hero-note-title">Recommended dataset structure</div>
+            <p>Upload an Excel file containing all feature columns and the target column <strong>Mass_loss</strong>.</p>
+            <ul>
+              <li>14 model input features</li>
+              <li>Automatic preprocessing pipeline</li>
+              <li>Metrics, feature importance, and SHAP report</li>
+            </ul>
+          </div>
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <section class="card section-card">
+        <div class="section-topline">
+          <div>
+            <span class="section-index">01</span>
+            <h2>Model Training Workspace</h2>
+          </div>
+          <p class="section-description">Upload the dataset and configure the model search settings for training.</p>
+        </div>
+
+        <form action="{{ url_for('train') }}" method="post" enctype="multipart/form-data" class="grid-form">
+          <label>
+            <span>Excel dataset</span>
+            <input type="file" name="dataset" accept=".xlsx,.xls" required>
+          </label>
+          <label>
+            <span>Worksheet name</span>
+            <input type="text" name="sheet_name" value="Sheet1">
+          </label>
+          <label>
+            <span>Search iterations</span>
+            <input type="number" name="search_iter" value="20" min="5" max="50">
+          </label>
+          <label>
+            <span>CV folds</span>
+            <input type="number" name="cv_folds" value="5" min="3" max="10">
+          </label>
+          <div class="full-width action-row">
+            <button type="submit">Train Model</button>
+          </div>
+        </form>
+
+        <div class="note note-soft">
+          <strong>Required columns:</strong> {{ feature_cols|join(', ') }}, and target column <strong>Mass_loss</strong>.
+        </div>
+
+        {% if has_model %}
+        <div class="model-management-card">
+          <div>
+            <div class="prediction-title">Model Management</div>
+            <div class="small-text">A trained model is currently stored. You may retrain directly with a new dataset, or delete the current model first and start a clean training session.</div>
+          </div>
+          <div class="management-actions">
+            <form action="{{ url_for('delete_model') }}" method="post">
+              <button type="submit" class="button-danger" onclick="return confirm('Delete the current trained model and its report files?')">Delete Current Model</button>
+            </form>
+          </div>
+        </div>
+        {% endif %}
+      </section>
+
+      {% if state %}
+      <section class="card section-card">
+        <div class="section-topline">
+          <div>
+            <span class="section-index">02</span>
+            <h2>Latest Training Summary</h2>
+          </div>
+          <div class="header-actions">
+            <span class="tag">{{ state.timestamp }}</span>
+            <form action="{{ url_for('delete_model') }}" method="post">
+              <button type="submit" class="link-button button-danger" onclick="return confirm('Delete the current trained model and its report files?')">Delete Model</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="summary-grid summary-grid-4">
+          <div class="mini-card">
+            <div class="label">Dataset</div>
+            <div class="value">{{ state.dataset_name }}</div>
+          </div>
+          <div class="mini-card">
+            <div class="label">Rows</div>
+            <div class="value">{{ state.row_count }}</div>
+          </div>
+          <div class="mini-card">
+            <div class="label">Search Method</div>
+            <div class="value">{{ state.search_method }}</div>
+          </div>
+          <div class="mini-card highlight-card">
+            <div class="label">Best CV R²</div>
+            <div class="value big-value">{{ '%.4f'|format(state.best_score) }}</div>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-header">
+              <h3>Training Set</h3>
+              <span class="metric-badge">In-sample</span>
+            </div>
+            <div class="metric-list">
+              <p><span>R²</span><strong>{{ '%.4f'|format(state.train_metrics.r2) }}</strong></p>
+              <p><span>RMSE</span><strong>{{ '%.4f'|format(state.train_metrics.rmse) }}</strong></p>
+              <p><span>MAE</span><strong>{{ '%.4f'|format(state.train_metrics.mae) }}</strong></p>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-header">
+              <h3>Test Set</h3>
+              <span class="metric-badge">Out-of-sample</span>
+            </div>
+            <div class="metric-list">
+              <p><span>R²</span><strong>{{ '%.4f'|format(state.test_metrics.r2) }}</strong></p>
+              <p><span>RMSE</span><strong>{{ '%.4f'|format(state.test_metrics.rmse) }}</strong></p>
+              <p><span>MAE</span><strong>{{ '%.4f'|format(state.test_metrics.mae) }}</strong></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="subsection-block">
+          <div class="subsection-title-row">
+            <h3>Optimized Hyperparameters</h3>
+            <span class="table-caption">Model selection report</span>
+          </div>
+          <div class="table-wrap academic-table">
+            <table>
+              <thead>
+                <tr><th>Parameter</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                {% for key, value in state.best_params.items() %}
+                <tr>
+                  <td>{{ key }}</td>
+                  <td>{{ value }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="subsection-title-row with-margin">
+          <h3>Visual Diagnostic Report</h3>
+          <span class="table-caption">Model performance and interpretability</span>
+        </div>
+        <div class="plot-grid">
+          <div class="plot-card">
+            <div class="plot-title">Training Set Scatter Plot</div>
+            <img src="{{ state.plots.train_plot }}" alt="Training plot">
+          </div>
+          <div class="plot-card">
+            <div class="plot-title">Test Set Scatter Plot</div>
+            <img src="{{ state.plots.test_plot }}" alt="Test plot">
+          </div>
+          <div class="plot-card wide">
+            <div class="plot-title">Top 15 Feature Importances</div>
+            <img src="{{ state.plots.importance_plot }}" alt="Feature importance plot">
+          </div>
+          <div class="plot-card wide">
+            <div class="plot-title">SHAP Summary Plot</div>
+            {% if state.plots.shap_plot %}
+              <img src="{{ state.plots.shap_plot }}" alt="SHAP summary plot">
+            {% else %}
+              <div class="note">{{ state.shap_message or 'SHAP plot not available.' }}</div>
+            {% endif %}
+          </div>
+        </div>
+        {% if state.shap_message %}
+        <div class="note">{{ state.shap_message }}</div>
+        {% endif %}
+      </section>
+
+      <section class="card section-card">
+        <div class="section-topline">
+          <div>
+            <span class="section-index">03</span>
+            <h2>Single-Sample Prediction</h2>
+          </div>
+          <p class="section-description">Enter one sample and estimate the predicted mass loss.</p>
+        </div>
+
+        <form action="{{ url_for('predict_single') }}" method="post" class="grid-form">
+          {% for col in continuous_features %}
+          <label>
+            <span>{{ col }}</span>
+            <input type="number" step="any" name="{{ col }}" value="{{ state.numeric_defaults[col] if state.numeric_defaults[col] is not none else '' }}">
+          </label>
+          {% endfor %}
+
+          {% for col in categorical_features %}
+          <label>
+            <span>{{ col }}</span>
+            <select name="{{ col }}">
+              {% for option in state.category_options[col] %}
+              <option value="{{ option }}">{{ option }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endfor %}
+          <div class="full-width action-row">
+            <button type="submit">Predict One Sample</button>
+          </div>
+        </form>
+
+        {% if state.latest_single_prediction %}
+        <div class="prediction-box">
+          <div class="prediction-head">
+            <div class="prediction-title">Latest single-sample prediction</div>
+            <span class="metric-badge">Result</span>
+          </div>
+          <div class="prediction-value">{{ '%.4f'|format(state.latest_single_prediction.prediction) }} %</div>
+          <div class="small-text">Predicted mass loss · {{ state.latest_single_prediction.timestamp }}</div>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="card section-card">
+        <div class="section-topline">
+          <div>
+            <span class="section-index">04</span>
+            <h2>Batch Prediction</h2>
+          </div>
+          <a class="link-button secondary" href="{{ url_for('download_template') }}">Download Excel Template</a>
+        </div>
+
+        <form action="{{ url_for('predict_batch') }}" method="post" enctype="multipart/form-data" class="grid-form">
+          <label>
+            <span>Batch input file</span>
+            <input type="file" name="batch_file" accept=".xlsx,.xls" required>
+          </label>
+          <label>
+            <span>Worksheet name</span>
+            <input type="text" name="batch_sheet_name" value="Sheet1">
+          </label>
+          <div class="full-width action-row">
+            <button type="submit">Run Batch Prediction and Download Excel</button>
+          </div>
+        </form>
+        <div class="note note-soft">
+          The batch file must contain all feature columns. The exported result file will add a new column:
+          <strong>Predicted_Mass_loss</strong>.
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>
